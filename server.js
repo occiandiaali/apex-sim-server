@@ -183,7 +183,7 @@ app.post("/api/chat", requireAuth, async (req, res) => {
   try {
     const { systemPrompt, history } = req.body;
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-3.5-flash-lite",
       contents: history,
       config: { systemInstruction: systemPrompt },
     });
@@ -198,7 +198,7 @@ app.post("/api/debrief", requireAuth, async (req, res) => {
   try {
     const { prompt } = req.body;
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-3.5-flash-lite",
       contents: prompt,
       config: { responseMimeType: "application/json" },
     });
