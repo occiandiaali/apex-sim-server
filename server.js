@@ -56,6 +56,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, default: "" },
   freeTrialUsed: { type: Boolean, default: false },
   credits: { type: Number, default: 1 }, // 1 free simulation
+  processedRefs: { type: [String], default: [] },
   subscriptionStatus: { type: String, enum: ["free", "pro"], default: "free" },
   subscriptionEndsAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
