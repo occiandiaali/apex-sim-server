@@ -352,6 +352,70 @@ app.post("/api/checkout", requireAuth, async (req, res) => {
   }
 });
 
+// Optional: Track processed references so webhook + verify never double-credit
+// Add this field to userSchema:
+// processedRefs: { type: [String], default: [] }
+
+app.post("/api/payments/paystack/verify", requireAuth, async (req, res) => {
+  try {
+    const { reference } = req.body;
+    if (!reference)
+      return res.status(400).json({ error: "Missing transaction reference." });
+
+    const verifyRes = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+    const data = await verifyRes.json();
+
+    if (!data.status || data.data?.status !== "success") {
+      return res.status(400).json({ error: "Payment not verified yet." });
+    }
+
+    const { userId, planId } = data.data.metadata || {};
+    if (String(userId) !== String(req.user.id)) {
+      return res
+        .status(403)
+        .json({ error: "Transaction does not belong to this user." });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: "User not found." });
+
+    // Prevent double-crediting if webhook already processed this reference
+    user.processedRefs = user.processedRefs || [];
+    if (!user.processedRefs.includes(reference)) {
+      const plan = PLANS[planId];
+      if (plan) {
+        user.credits += plan.creditsToAdd;
+        if (plan.isPro) {
+          user.subscriptionStatus = "pro";
+          user.subscriptionEndsAt = new Date(
+            Date.now() + 30 * 24 * 60 * 60 * 1000,
+          );
+        }
+        user.processedRefs.push(reference);
+        await user.save();
+      }
+    }
+
+    res.json({
+      user: {
+        id: user._id,
+        email: user.email,
+        name: user.name,
+        credits: user.credits,
+        subscriptionStatus: user.subscriptionStatus,
+      },
+    });
+  } catch (err) {
+    console.error("Paystack verify error:", err);
+    res.status(500).json({ error: "Could not verify Paystack payment." });
+  }
+});
+
 // Unified Webhook Endpoint (Paystack & Lemon Squeezy)
 app.post("/api/webhooks/payment", async (req, res) => {
   try {
